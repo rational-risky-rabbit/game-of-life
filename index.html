@@ -61,6 +61,11 @@
   input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--ink);border:2px solid var(--bg);}
   .grouplabel{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-dim);margin:4px 0 9px;border-top:1px dashed var(--line);padding-top:9px;}
   .grouplabel:first-child{border-top:none;padding-top:0;}
+  .mood-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;}
+  .mood{background:none;border:1px solid var(--line);color:var(--ink-dim);border-radius:999px;padding:5px 11px;font-size:11px;letter-spacing:.03em;cursor:pointer;}
+  .mood:hover:not(:disabled){border-color:var(--phosphor-dim);color:var(--ink);}
+  .mood.active{border-color:var(--phosphor);color:var(--phosphor);}
+  .mood:disabled{opacity:.4;cursor:not-allowed;}
 
   .field{margin-bottom:12px;}
   .field label{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:4px;}
@@ -154,6 +159,17 @@
     <section class="card" id="controlCard">
       <h2 id="controlTitle">Calibrate your life</h2>
       <div class="body" id="controlBody">
+
+        <div class="grouplabel">Quick moods &mdash; set all six at once</div>
+        <div class="mood-row" id="moodRow">
+          <button class="mood" data-mood="balanced" title="Even on every axis">Balanced</button>
+          <button class="mood" data-mood="hermit" title="Solitary and self-contained">Hermit</button>
+          <button class="mood" data-mood="conqueror" title="Expansion above all">Conqueror</button>
+          <button class="mood" data-mood="humanist" title="Open, communal, adaptive">Humanist</button>
+          <button class="mood" data-mood="stoic" title="Endure, persist, hold steady">Stoic</button>
+          <button class="mood" data-mood="traditionalist" title="Rooted in legacy and conviction">Traditionalist</button>
+          <button class="mood" data-mood="freespirit" title="Fluid, light, leaves no trace">Free Spirit</button>
+        </div>
 
         <div class="grouplabel">Social</div>
         <div class="metric" data-key="coh">
@@ -346,8 +362,39 @@ let CELL=12; // px per cell, recalculated on resize
 /* ===================== setup interactions ===================== */
 document.querySelectorAll(".metric").forEach(m=>{
   const key=m.dataset.key, range=m.querySelector("input"), val=m.querySelector(".val");
-  range.addEventListener("input",()=>{ S.metrics[key]=+range.value; val.textContent=range.value; });
+  range.addEventListener("input",()=>{
+    S.metrics[key]=+range.value; val.textContent=range.value;
+    document.querySelectorAll(".mood.active").forEach(x=>x.classList.remove("active")); // manual edit drops preset label
+  });
 });
+
+/* preset "moods": each sets all six dials. Values are chosen so the mood's
+   defining trait is also its most extreme dial, so the snapshot archetype matches. */
+const PRESETS={
+  balanced:       {coh:50,alt:50,sto:50,amb:50,leg:50,mal:50},
+  hermit:         {coh:8, alt:15,sto:82,amb:20,leg:25,mal:10},
+  conqueror:      {coh:68,alt:28,sto:55,amb:95,leg:70,mal:18},
+  humanist:       {coh:78,alt:92,sto:50,amb:55,leg:60,mal:72},
+  stoic:          {coh:45,alt:42,sto:95,amb:28,leg:35,mal:12},
+  traditionalist: {coh:66,alt:35,sto:72,amb:30,leg:96,mal:6 },
+  freespirit:     {coh:25,alt:68,sto:45,amb:52,leg:20,mal:92},
+};
+function applyPreset(vals){
+  document.querySelectorAll(".metric").forEach(m=>{
+    const key=m.dataset.key; if(vals[key]==null) return;
+    const r=m.querySelector("input");
+    r.value=vals[key]; m.querySelector(".val").textContent=vals[key]; S.metrics[key]=vals[key];
+  });
+}
+document.querySelectorAll(".mood").forEach(b=>{
+  b.addEventListener("click",()=>{
+    if(S.phase!=="setup") return;
+    applyPreset(PRESETS[b.dataset.mood]);
+    document.querySelectorAll(".mood").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+  });
+});
+
 function rollQuota(){ S.quota=1+Math.floor(Math.random()*MODEL.playerQuotaMax); $("#quotaNum").textContent=S.quota; }
 rollQuota();
 $("#reroll").addEventListener("click",()=>{ if(S.phase==="setup") rollQuota(); });
@@ -634,7 +681,7 @@ $("#placeBtn").addEventListener("click",()=>{
   S.phase="place"; S.placed=0;
   allocGrids(); sizeCanvas();
   $("#controlTitle").textContent="Place your cells";
-  document.querySelectorAll("#controlBody .metric input, #controlBody select, #controlBody input, #reroll")
+  document.querySelectorAll("#controlBody .metric input, #controlBody select, #controlBody input, #reroll, #controlBody .mood")
           .forEach(el=>el.disabled=true);
   $("#placeBtn").style.display="none";
   $("#startBtn").style.display="block";
