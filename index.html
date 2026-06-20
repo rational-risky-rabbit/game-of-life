@@ -37,8 +37,9 @@
   .sub{color:var(--ink-dim);max-width:62ch;}
   .sub .lead{color:var(--ink);}
   .masthead-row{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;}
-  .ghostbtn{background:none;border:1px solid var(--line);color:var(--ink-dim);padding:6px 11px;border-radius:var(--radius);cursor:pointer;font-size:11px;letter-spacing:.08em;text-transform:uppercase;}
+  .ghostbtn{background:none;border:1px solid var(--line);color:var(--ink-dim);padding:6px 11px;border-radius:var(--radius);cursor:pointer;font-size:11px;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;display:inline-block;}
   .ghostbtn:hover{border-color:var(--phosphor-dim);color:var(--ink);}
+  .nav-links{display:flex;gap:8px;flex-wrap:wrap;}
 
   /* ---- main grid of regions ---- */
   .stage{display:grid;grid-template-columns:300px minmax(0,1fr) 190px;gap:16px;align-items:start;}
@@ -149,7 +150,10 @@
         <p class="sub"><span class="lead">Define how you want yourself and the people around you to be.</span>
         Set the conditions a society starts from, then watch it run beside others that started differently. The end isn&rsquo;t a score to win &mdash; it&rsquo;s a mirror.</p>
       </div>
-      <button class="ghostbtn" id="openModel">How the model works</button>
+      <div class="nav-links">
+        <a class="ghostbtn" href="guide.html">New here? Read the guide</a>
+        <button class="ghostbtn" id="openModel">How the model works</button>
+      </div>
     </div>
   </header>
 

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>The six dials, explained — Game of Life 2.0</title>
+<meta name="description" content="A plain-language guide to the six life dials in Game of Life 2.0." />
+<style>
+  :root{
+    --bg:#080806; --panel:#0f0f0c; --ink:#ece7d3; --ink-dim:#8a8674;
+    --line:#1d1c14; --phosphor:#ffd60a; --phosphor-dim:rgba(255,214,10,.16);
+    --radius:2px;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --disp:"Helvetica Neue",Inter,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--mono);}
+  body{font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;}
+  a{color:var(--phosphor);}
+  .wrap{max-width:760px;margin:0 auto;padding:22px 18px 60px;}
+
+  header.masthead{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:8px;}
+  .kicker{font-family:var(--disp);text-transform:uppercase;letter-spacing:.34em;font-size:10px;color:var(--phosphor);opacity:.85;}
+  h1{font-family:var(--disp);font-weight:800;letter-spacing:-.02em;font-size:30px;margin:.18em 0 .12em;}
+  .sub{color:var(--ink-dim);max-width:60ch;margin:0;}
+  .back{display:inline-block;margin-bottom:14px;color:var(--ink-dim);text-decoration:none;font-size:11px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line);padding:6px 11px;border-radius:var(--radius);}
+  .back:hover{border-color:var(--phosphor-dim);color:var(--ink);}
+
+  .intro{color:var(--ink);margin:22px 0 6px;}
+  .group{font-family:var(--disp);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--phosphor);opacity:.9;margin:34px 0 12px;padding-bottom:7px;border-bottom:1px solid var(--line);}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:14px;}
+  .card h2{font-family:var(--disp);font-size:18px;font-weight:800;margin:0 0 2px;letter-spacing:-.01em;}
+  .card .nick{color:var(--ink-dim);font-size:12px;}
+  .card .lede{margin:10px 0 14px;}
+
+  .scale{display:flex;align-items:center;gap:10px;margin-top:4px;}
+  .scale .end{font-size:10px;color:var(--ink-dim);font-variant-numeric:tabular-nums;width:1.6em;text-align:center;flex:none;}
+  .bar{flex:1;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--line),var(--phosphor));}
+  .poles{display:flex;justify-content:space-between;gap:12px;margin-top:8px;}
+  .pole{flex:1;}
+  .pole.hi{text-align:right;}
+  .pole .tag{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);}
+  .pole .what{font-size:13px;color:var(--ink);margin-top:2px;}
+
+  .ingame{margin-top:13px;padding-top:11px;border-top:1px dashed var(--line);color:var(--ink-dim);font-size:12.5px;}
+  .ingame b{color:var(--ink);font-weight:600;}
+
+  .footnote{margin-top:34px;color:var(--ink-dim);font-size:12px;border-top:1px solid var(--line);padding-top:14px;}
+  .footnote a{text-decoration:none;border-bottom:1px solid var(--phosphor-dim);}
+
+  @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <a class="back" href="index.html">&larr; Back to the game</a>
+
+  <header class="masthead">
+    <div class="kicker">A plain-language guide</div>
+    <h1>The six dials, explained</h1>
+    <p class="sub">Each dial sets one part of how you want to live. Slide it toward 0 or toward 100 to pick an extreme, or leave it in the middle. Here&rsquo;s what each one really means.</p>
+  </header>
+
+  <p class="intro">You don&rsquo;t need to understand the maths to play. Think of the six dials as six honest questions about how a person &mdash; or a whole society &mdash; chooses to live. Set them, watch what grows, and see whether it became the life you intended.</p>
+
+  <div class="group">Social &mdash; how you relate to others</div>
+
+  <div class="card">
+    <h2>Cohesiveness</h2>
+    <div class="nick">How much company you need</div>
+    <p class="lede">Some people are at their best alone. Others only feel alive surrounded by their group. This dial decides which one you are.</p>
+    <div class="scale"><span class="end">0</span><div class="bar"></div><span class="end">100</span></div>
+    <div class="poles">
+      <div class="pole"><div class="tag">Turned down</div><div class="what">A loner. You survive only when no one is near. The moment neighbours appear, you fade.</div></div>
+      <div class="pole hi"><div class="tag">Turned up</div><div class="what">You need a crowd to live &mdash; but pack in too many and you&rsquo;re crushed by it.</div></div>
+    </div>
+    <div class="ingame"><b>In the game:</b> sets how many living neighbours a cell needs to stay alive.</div>
+  </div>
+
+  <div class="card">
+    <h2>Altruism</h2>
+    <div class="nick">How you treat outsiders</div>
+    <p class="lede">The grid holds other societies, not just yours. This dial decides whether they&rsquo;re a threat to keep out, or family to welcome in.</p>
+    <div class="scale"><span class="end">0</span><div class="bar"></div><span class="end">100</span></div>
+    <div class="poles">
+      <div class="pole"><div class="tag">Turned down</div><div class="what">Outsiders are dangerous. Having them beside you weakens you, and can kill you.</div></div>
+      <div class="pole hi"><div class="tag">Turned up</div><div class="what">Everyone counts the same. An outsider beside you helps you exactly like one of your own.</div></div>
+    </div>
+    <div class="ingame"><b>In the game:</b> decides whether neighbouring cells from other societies help you or harm you.</div>
+  </div>
+
+  <div class="group">Internal &mdash; how you carry yourself</div>
+
+  <div class="card">
+    <h2>Stoicism</h2>
+    <div class="nick">How much hardship you can take</div>
+    <p class="lede">Life knocks everyone down sometimes. This dial is how long you can stay standing when things go wrong.</p>
+    <div class="scale"><span class="end">0</span><div class="bar"></div><span class="end">100</span></div>
+    <div class="poles">
+      <div class="pole"><div class="tag">Turned down</div><div class="what">Fragile. One bad turn and you&rsquo;re gone.</div></div>
+      <div class="pole hi"><div class="tag">Turned up</div><div class="what">Hard to break. You can weather a few bad turns before you finally give way.</div></div>
+    </div>
+    <div class="ingame"><b>In the game:</b> how many turns a cell can keep breaking the survival rules before it actually dies.</div>
+  </div>
+
+  <div class="card">
+    <h2>Ambition</h2>
+    <div class="nick">How hard you push to grow</div>
+    <p class="lede">Do you want to spread out and build something bigger, or simply hold on to what you already have? This dial sets your drive.</p>
+    <div class="scale"><span class="end">0</span><div class="bar"></div><span class="end">100</span></div>
+    <div class="poles">
+      <div class="pole"><div class="tag">Turned down</div><div class="what">Content. You don&rsquo;t reach for more &mdash; you just try to last.</div></div>
+      <div class="pole hi"><div class="tag">Turned up</div><div class="what">Relentless. You grow into every gap you can find, even when it leaves you unstable.</div></div>
+    </div>
+    <div class="ingame"><b>In the game:</b> how easily new cells are born into the empty space around you.</div>
+  </div>
+
+  <div class="group">Existential &mdash; what you leave and how you hold</div>
+
+  <div class="card">
+    <h2>Legacy</h2>
+    <div class="nick">What you leave behind</div>
+    <p class="lede">When something of yours dies, does it simply vanish, or does its influence linger for those who come after?</p>
+    <div class="scale"><span class="end">0</span><div class="bar"></div><span class="end">100</span></div>
+    <div class="poles">
+      <div class="pole"><div class="tag">Turned down</div><div class="what">You disappear without a trace the moment you&rsquo;re gone.</div></div>
+      <div class="pole hi"><div class="tag">Turned up</div><div class="what">You leave a faint mark that keeps helping those nearby for a few turns after death.</div></div>
+    </div>
+    <div class="ingame"><b>In the game:</b> dead cells can leave a fading &ldquo;ghost&rdquo; that still counts, a little, as a neighbour.</div>
+  </div>
+
+  <div class="card">
+    <h2>Malleability</h2>
+    <div class="nick">How easily you change</div>
+    <p class="lede">Surrounded by people who believe something different, do you hold your ground, or blend in? This dial sets how firm your identity is.</p>
+    <div class="scale"><span class="end">0</span><div class="bar"></div><span class="end">100</span></div>
+    <div class="poles">
+      <div class="pole"><div class="tag">Turned down</div><div class="what">Unbending. You never change, no matter who surrounds you.</div></div>
+      <div class="pole hi"><div class="tag">Turned up</div><div class="what">Easily swayed. Surrounded by another society, you may switch sides and join them &mdash; and you lose that cell.</div></div>
+    </div>
+    <div class="ingame"><b>In the game:</b> the chance a cell converts to a neighbouring society&rsquo;s identity.</div>
+  </div>
+
+  <p class="footnote">
+    This is the gentle version. For the exact rules &mdash; the numbers, the survival windows, how the dials combine &mdash; open the &ldquo;How the model works&rdquo; panel inside the game.
+    <br><br>
+    <a href="index.html">&larr; Back to the game</a> &nbsp;&middot;&nbsp; Feedback: <a href="mailto:yashkamathkem@gmail.com">yashkamathkem@gmail.com</a>
+  </p>
+</div>
+</body>
+</html>
