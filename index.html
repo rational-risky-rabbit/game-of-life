@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Game of Life 2.0</title>
+<meta name="description" content="A Conway's Game of Life variant for reflecting on the philosophies you live by." />
+<style>
+  /* =========================================================================
+     PALETTE — instrument / phosphor terminal. Black field, dim yellow rules.
+     ========================================================================= */
+  :root{
+    --bg:#080806;
+    --panel:#0f0f0c;
+    --ink:#ece7d3;        /* warm bone text */
+    --ink-dim:#8a8674;
+    --line:#1d1c14;
+    --phosphor:#ffd60a;   /* gridlines + accents (used at low alpha) */
+    --phosphor-dim:rgba(255,214,10,.16);
+    --player:#ffffff;
+    --danger:#ff5d5d;
+    --radius:2px;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --disp:"Helvetica Neue",Inter,system-ui,sans-serif; /* condensed-ish display via stack */
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--mono);}
+  body{font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased;}
+  button,input,select{font-family:inherit;color:inherit;}
+  a{color:var(--phosphor);}
+
+  /* ---- layout shell ---- */
+  .wrap{max-width:1240px;margin:0 auto;padding:22px 18px 40px;}
+  header.masthead{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:18px;}
+  .kicker{font-family:var(--disp);text-transform:uppercase;letter-spacing:.34em;font-size:10px;color:var(--phosphor);opacity:.85;}
+  h1{font-family:var(--disp);font-weight:800;letter-spacing:-.02em;font-size:30px;margin:.18em 0 .1em;}
+  .sub{color:var(--ink-dim);max-width:62ch;}
+  .sub .lead{color:var(--ink);}
+  .masthead-row{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;}
+  .ghostbtn{background:none;border:1px solid var(--line);color:var(--ink-dim);padding:6px 11px;border-radius:var(--radius);cursor:pointer;font-size:11px;letter-spacing:.08em;text-transform:uppercase;}
+  .ghostbtn:hover{border-color:var(--phosphor-dim);color:var(--ink);}
+
+  /* ---- main grid of regions ---- */
+  .stage{display:grid;grid-template-columns:300px minmax(0,1fr) 190px;gap:16px;align-items:start;}
+  @media (max-width:980px){ .stage{grid-template-columns:1fr;} .board{order:3;} }
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);}
+  .card h2{font-family:var(--disp);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--phosphor);
+           margin:0;padding:11px 13px;border-bottom:1px solid var(--line);opacity:.9;}
+  .card .body{padding:13px;}
+
+  /* ---- metric dials ---- */
+  .metric{margin-bottom:14px;}
+  .metric:last-child{margin-bottom:0;}
+  .metric .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+  .metric .name{font-size:12px;}
+  .metric .val{font-variant-numeric:tabular-nums;color:var(--phosphor);min-width:2.4em;text-align:right;}
+  .metric .poles{display:flex;justify-content:space-between;font-size:9.5px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.06em;margin-top:1px;}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;background:var(--line);border-radius:3px;margin:7px 0 2px;cursor:pointer;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--ink);border:2px solid var(--bg);box-shadow:0 0 0 1px var(--phosphor-dim);}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--ink);border:2px solid var(--bg);}
+  .grouplabel{font-size:9.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-dim);margin:4px 0 9px;border-top:1px dashed var(--line);padding-top:9px;}
+  .grouplabel:first-child{border-top:none;padding-top:0;}
+
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:4px;}
+  .field select,.field input[type=number]{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:7px 9px;}
+  .quota{display:flex;align-items:baseline;gap:8px;}
+  .quota .big{font-family:var(--disp);font-size:26px;font-weight:800;color:var(--player);line-height:1;}
+  .reroll{background:none;border:none;color:var(--phosphor);cursor:pointer;font-size:11px;text-decoration:underline;padding:0;}
+
+  .primary{width:100%;background:var(--phosphor);color:#1a1500;border:none;border-radius:var(--radius);
+           padding:11px;font-family:var(--disp);font-weight:800;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;font-size:12px;}
+  .primary:disabled{opacity:.35;cursor:not-allowed;}
+  .primary.alt{background:none;border:1px solid var(--phosphor-dim);color:var(--phosphor);}
+
+  /* ---- grid canvas + transport ---- */
+  .board{display:flex;flex-direction:column;gap:10px;min-width:0;}
+  .canvas-shell{position:relative;background:#000;border:1px solid var(--line);border-radius:var(--radius);}
+  canvas{display:block;width:100%;height:auto;image-rendering:pixelated;}
+  .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;pointer-events:none;
+        color:var(--ink-dim);padding:24px;font-size:12px;}
+  .transport{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:9px 12px;}
+  .transport button{background:none;border:1px solid var(--line);color:var(--ink);border-radius:var(--radius);padding:6px 12px;cursor:pointer;font-size:12px;letter-spacing:.06em;}
+  .transport button:hover:not(:disabled){border-color:var(--phosphor-dim);}
+  .transport button:disabled{opacity:.3;cursor:not-allowed;}
+  .speedwrap{display:flex;align-items:center;gap:8px;flex:1;min-width:160px;}
+  .speedwrap label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim);white-space:nowrap;}
+  .turncount{font-variant-numeric:tabular-nums;color:var(--ink-dim);font-size:11px;letter-spacing:.05em;white-space:nowrap;}
+  .turncount b{color:var(--player);}
+
+  /* ---- leaderboard ---- */
+  .lb-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);}
+  .lb-row:last-child{border-bottom:none;}
+  .swatch{width:11px;height:11px;border-radius:2px;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.08);}
+  .lb-name{flex:1;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .lb-count{font-variant-numeric:tabular-nums;color:var(--ink);font-size:12px;}
+  .lb-rank{color:var(--ink-dim);width:1.3em;font-size:11px;text-align:right;}
+  .you{color:var(--phosphor);}
+
+  /* ---- legend (bottom) ---- */
+  .legend{margin-top:18px;}
+  .legend .body{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;}
+  .leg-card{border:1px solid var(--line);border-radius:var(--radius);padding:9px 11px;}
+  .leg-head{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+  .leg-head .lb-name{font-size:12px;}
+  .leg-metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 12px;font-size:10.5px;color:var(--ink-dim);}
+  .leg-metrics span b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;}
+  .arche{font-size:11px;color:var(--ink);margin:0 0 7px;line-height:1.35;}
+  .arche b{color:var(--phosphor);font-weight:600;}
+  .rankbadge{font-family:var(--disp);font-weight:800;font-variant-numeric:tabular-nums;color:var(--phosphor);font-size:13px;min-width:1.3em;text-align:center;}
+  .statustag{margin-left:auto;font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-dim);border:1px solid var(--line);padding:2px 6px;border-radius:2px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+  .statustag.win{color:#1a1500;background:var(--phosphor);border-color:var(--phosphor);}
+  .statustag.dead{color:var(--danger);border-color:rgba(255,93,93,.4);}
+  .leg-card.is-dead{opacity:.5;}
+
+  /* ---- model modal ---- */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;z-index:50;overflow:auto;}
+  .modal.open{display:flex;}
+  .modal-inner{max-width:760px;width:100%;background:var(--panel);border:1px solid var(--phosphor-dim);border-radius:var(--radius);}
+  .modal-inner h2{font-family:var(--disp);letter-spacing:.18em;text-transform:uppercase;color:var(--phosphor);font-size:13px;margin:0;padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;}
+  .modal-inner .body{padding:18px;}
+  .modal-inner h3{font-family:var(--disp);font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink);margin:18px 0 5px;}
+  .modal-inner h3:first-child{margin-top:0;}
+  .modal-inner p,.modal-inner li{color:var(--ink-dim);}
+  .modal-inner code{color:var(--phosphor);background:var(--bg);padding:1px 4px;border-radius:2px;font-size:12px;}
+  .modal-inner ul{margin:4px 0 0;padding-left:18px;}
+  .x{background:none;border:none;color:var(--ink-dim);cursor:pointer;font-size:16px;line-height:1;}
+
+  .footnote{margin-top:26px;color:var(--ink-dim);font-size:11px;border-top:1px solid var(--line);padding-top:12px;}
+  .footnote a{text-decoration:none;border-bottom:1px solid var(--phosphor-dim);}
+
+  @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="masthead-row">
+      <div>
+        <div class="kicker">An experiment in living</div>
+        <h1>Game of Life 2.0</h1>
+        <p class="sub"><span class="lead">Define how you want yourself and the people around you to be.</span>
+        Set the conditions a society starts from, then watch it run beside others that started differently. The end isn&rsquo;t a score to win &mdash; it&rsquo;s a mirror.</p>
+      </div>
+      <button class="ghostbtn" id="openModel">How the model works</button>
+    </div>
+  </header>
+
+  <div class="stage">
+
+    <!-- ============ CONTROLS ============ -->
+    <section class="card" id="controlCard">
+      <h2 id="controlTitle">Calibrate your life</h2>
+      <div class="body" id="controlBody">
+
+        <div class="grouplabel">Social</div>
+        <div class="metric" data-key="coh">
+          <div class="top"><span class="name">Cohesiveness</span><span class="val">50</span></div>
+          <input type="range" min="0" max="100" value="50" />
+          <div class="poles"><span>Solitude</span><span>The crowd</span></div>
+        </div>
+        <div class="metric" data-key="alt">
+          <div class="top"><span class="name">Altruism</span><span class="val">50</span></div>
+          <input type="range" min="0" max="100" value="50" />
+          <div class="poles"><span>Tribe only</span><span>Everyone</span></div>
+        </div>
+
+        <div class="grouplabel">Internal</div>
+        <div class="metric" data-key="sto">
+          <div class="top"><span class="name">Stoicism</span><span class="val">50</span></div>
+          <input type="range" min="0" max="100" value="50" />
+          <div class="poles"><span>Fragile</span><span>Unshaken</span></div>
+        </div>
+        <div class="metric" data-key="amb">
+          <div class="top"><span class="name">Ambition</span><span class="val">50</span></div>
+          <input type="range" min="0" max="100" value="50" />
+          <div class="poles"><span>Content</span><span>Expansion</span></div>
+        </div>
+
+        <div class="grouplabel">Existential</div>
+        <div class="metric" data-key="leg">
+          <div class="top"><span class="name">Legacy</span><span class="val">50</span></div>
+          <input type="range" min="0" max="100" value="50" />
+          <div class="poles"><span>Ephemeral</span><span>Enduring</span></div>
+        </div>
+        <div class="metric" data-key="mal">
+          <div class="top"><span class="name">Malleability</span><span class="val">50</span></div>
+          <input type="range" min="0" max="100" value="50" />
+          <div class="poles"><span>Dogmatic</span><span>Conformist</span></div>
+        </div>
+
+        <div class="grouplabel">Conditions</div>
+        <div class="field">
+          <label>Cells you may place</label>
+          <div class="quota"><span class="big" id="quotaNum">&mdash;</span><button class="reroll" id="reroll">re-roll</button></div>
+        </div>
+        <div class="field">
+          <label for="npcCount">Other societies (NPCs)</label>
+          <input type="number" id="npcCount" min="1" max="9" value="3" />
+        </div>
+        <div class="field">
+          <label for="turnLimit">Lifespan (turns)</label>
+          <select id="turnLimit">
+            <option>10</option><option>25</option><option selected>50</option><option>100</option>
+            <option>150</option><option>200</option><option>250</option><option>500</option>
+            <option>1000</option><option>2000</option>
+          </select>
+        </div>
+
+        <button class="primary alt" id="placeBtn">Place my cells &rarr;</button>
+        <button class="primary" id="startBtn" style="display:none;margin-top:8px;">Begin the simulation</button>
+        <button class="primary alt" id="resetBtn" style="display:none;margin-top:8px;">New life</button>
+      </div>
+    </section>
+
+    <!-- ============ BOARD ============ -->
+    <section class="board">
+      <div class="canvas-shell">
+        <canvas id="grid"></canvas>
+        <div class="hint" id="hint">Set your dials, then place your cells on the grid.</div>
+      </div>
+      <div class="transport">
+        <button id="playBtn" disabled>&#9654; Play</button>
+        <button id="ffBtn" disabled>&#9193; Fast</button>
+        <button id="snapBtn" disabled>&#11015; Snapshot</button>
+        <div class="speedwrap">
+          <label>Speed</label>
+          <input type="range" id="speed" min="1" max="30" value="8" />
+        </div>
+        <div class="turncount">Turn <b id="turnNow">0</b> / <span id="turnMax">50</span></div>
+      </div>
+    </section>
+
+    <!-- ============ LEADERBOARD ============ -->
+    <section class="card board">
+      <h2>Leaderboard</h2>
+      <div class="body" id="leaderboard">
+        <div style="color:var(--ink-dim);font-size:11px;">Living cells, recounted every turn.</div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ============ LEGEND ============ -->
+  <section class="card legend">
+    <h2>Societies on the grid</h2>
+    <div class="body" id="legend">
+      <div style="color:var(--ink-dim);font-size:11px;grid-column:1/-1;">Participants appear here once the simulation is set.</div>
+    </div>
+  </section>
+
+  <div class="footnote">
+    Runs entirely in your browser &mdash; no server, no tracking, nothing leaves this page.
+    Found it interesting? Send feedback to <a href="mailto:yashkamathkem@gmail.com">yashkamathkem@gmail.com</a>.
+  </div>
+</div>
+
+<!-- ============ MODEL MODAL ============ -->
+<div class="modal" id="modelModal">
+  <div class="modal-inner">
+    <h2>How the model resolves your dials <button class="x" id="closeModel">&times;</button></h2>
+    <div class="body">
+      <p>This is Conway&rsquo;s Game of Life (birth on 3 neighbours, survival on 2&ndash;3) with the six dials acting as modifiers. Below is exactly how each dial is interpreted and how they combine. Every constant lives in the <code>MODEL</code> object at the top of the page source &mdash; edit there to change the philosophy.</p>
+
+      <h3>Composition order, each turn</h3>
+      <ul>
+        <li><b>1. Count neighbours</b> as a weighted sum (not a plain integer). Same-society living neighbour = <code>+1</code>. A different society&rsquo;s living neighbour is weighted by <b>Altruism</b>: <code>(Altruism&minus;50)/50</code>, so it ranges from <code>&minus;1</code> (a threat) to <code>+1</code> (one of your own). Ghost tiles add <code>0.5</code> at the same weighting.</li>
+        <li><b>2. Survive or die</b> by comparing that weighted count to a window set by <b>Cohesiveness</b>.</li>
+        <li><b>3. Tolerate stress</b> &mdash; a violating cell isn&rsquo;t removed until it has violated for as many consecutive turns as <b>Stoicism</b> allows.</li>
+        <li><b>4. Birth</b> into empty cells per <b>Ambition</b>; the newborn joins whichever society holds the most neighbours there.</li>
+        <li><b>5. Death leaves a ghost</b> for as many turns as <b>Legacy</b> dictates.</li>
+        <li><b>6. Convert</b> &mdash; a surviving cell outnumbered by another society may switch sides per <b>Malleability</b>.</li>
+      </ul>
+
+      <h3>The dials (0 &rarr; 50 &rarr; 100)</h3>
+      <ul>
+        <li><b>Cohesiveness</b> &mdash; survival window. <code>0</code> &rarr; survive only at 0 neighbours (solitude). <code>50</code> &rarr; classic 2&ndash;3. <code>100</code> &rarr; need 3, die above 6.</li>
+        <li><b>Altruism</b> &mdash; how other societies count as neighbours, linearly from <code>&minus;1</code> to <code>+1</code> (neutral at 50).</li>
+        <li><b>Stoicism</b> &mdash; consecutive violating turns tolerated before removal. <code>0</code> &rarr; 1 (instant). <code>100</code> &rarr; 3.</li>
+        <li><b>Ambition</b> &mdash; birth threshold. <code>0</code> &rarr; birth off. <code>50</code> &rarr; needs 3. <code>100</code> &rarr; needs 1 (unstable).</li>
+        <li><b>Legacy</b> &mdash; ghost lifespan in turns, <code>0</code> to <code>5</code>; ghosts lend <code>0.5</code> neighbour weight.</li>
+        <li><b>Malleability</b> &mdash; per-turn conversion chance when outnumbered, <code>0</code> to <code>50%</code>.</li>
+      </ul>
+
+      <h3>Choices I made for you (override in source)</h3>
+      <ul>
+        <li><b>Edges are hard</b> &mdash; anything off the grid counts as dead. No wrap-around.</li>
+        <li><b>The middle is linear</b> &mdash; values between the anchors above interpolate straight, then round.</li>
+        <li>&ldquo;NPCs cause death&rdquo; at low Altruism is modelled as <i>negative neighbour weight</i> dragging you below the survival window, rather than an instant kill &mdash; this keeps the dial continuous through the middle.</li>
+        <li>NPC societies get random dials, random cell counts (1&ndash;60) and random scattered starts.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   MODEL — every rule constant is here. Edit these to change the philosophy.
+   ============================================================================ */
+const MODEL = {
+  cols: 64, rows: 40,          // grid dimensions (hard edges)
+  playerQuotaMax: 50,          // player gets random 1..this cells to place
+  npcQuotaMax: 60,             // each NPC gets random 1..this cells
+  ghostBaseWeight: 0.5,        // neighbour weight a ghost contributes
+
+  // Survival window from Cohesiveness. Anchors: 0->[0,0], 50->[2,3], 100->[3,6].
+  survWindow(coh){
+    let lo,hi;
+    if(coh<=50){ lo=(coh/50)*2; hi=(coh/50)*3; }
+    else       { lo=2+((coh-50)/50)*1; hi=3+((coh-50)/50)*3; }
+    return [Math.round(lo), Math.round(hi)];
+  },
+  // Birth threshold from Ambition. 0 -> disabled; 50 -> 3; 100 -> 1. Linear: 5 - 4*(amb/100).
+  birthMin(amb){ return amb<=0 ? Infinity : Math.max(1, Math.round(5 - 4*(amb/100))); },
+  // Consecutive violating turns tolerated, from Stoicism. 0->1 (instant), 100->3.
+  stressLimit(sto){ return Math.max(1, Math.round(1 + (sto/100)*2)); },
+  // How another society's cell counts as a neighbour, from Altruism. -1..+1.
+  npcWeight(alt){ return (alt-50)/50; },
+  // Ghost lifespan in turns from Legacy. 0..5.
+  ghostTurns(leg){ return Math.round((leg/100)*5); },
+  // Per-turn conversion chance from Malleability. 0..0.5.
+  convChance(mal){ return (mal/100)*0.5; },
+};
+
+const NPC_COLORS = ["#4f9cff","#ff8a3d","#34d399","#f472b6","#c084fc","#f87171","#38bdf8","#a3e635","#fb7185"];
+const PLAYER_COLOR = "#ffffff";
+
+/* ---- state ---- */
+const S = {
+  phase:"setup",            // setup | place | running | paused | ended
+  metrics:{coh:50,alt:50,sto:50,amb:50,leg:50,mal:50},
+  quota:0, placed:0,
+  participants:[],          // {name,color,isPlayer,metrics:{...}}
+  owner:null, stress:null, gOwner:null, gTtl:null, // typed grids (Int)
+  turn:0, turnMax:50,
+  fps:8, raf:null, lastStep:0, fast:false,
+};
+
+/* ---- dom ---- */
+const $=s=>document.querySelector(s);
+const canvas=$("#grid"), ctx=canvas.getContext("2d");
+let CELL=12; // px per cell, recalculated on resize
+
+/* ===================== setup interactions ===================== */
+document.querySelectorAll(".metric").forEach(m=>{
+  const key=m.dataset.key, range=m.querySelector("input"), val=m.querySelector(".val");
+  range.addEventListener("input",()=>{ S.metrics[key]=+range.value; val.textContent=range.value; });
+});
+function rollQuota(){ S.quota=1+Math.floor(Math.random()*MODEL.playerQuotaMax); $("#quotaNum").textContent=S.quota; }
+rollQuota();
+$("#reroll").addEventListener("click",()=>{ if(S.phase==="setup") rollQuota(); });
+
+$("#turnLimit").addEventListener("change",e=>{ S.turnMax=+e.target.value; $("#turnMax").textContent=S.turnMax; });
+$("#speed").addEventListener("input",e=>{ S.fps=+e.target.value; S.fast=false; });
+
+$("#openModel").addEventListener("click",()=>$("#modelModal").classList.add("open"));
+$("#closeModel").addEventListener("click",()=>$("#modelModal").classList.remove("open"));
+$("#modelModal").addEventListener("click",e=>{ if(e.target.id==="modelModal") $("#modelModal").classList.remove("open"); });
+
+/* ===================== grid sizing & rendering ===================== */
+function sizeCanvas(){
+  const shell=canvas.parentElement;
+  const w=shell.clientWidth || 600;
+  CELL=Math.max(4, Math.floor(w/MODEL.cols));
+  canvas.width=MODEL.cols*CELL;
+  canvas.height=MODEL.rows*CELL;
+  draw();
+}
+window.addEventListener("resize",sizeCanvas);
+
+function colorOf(o){ return o<0?null : (o===0?PLAYER_COLOR : S.participants[o].color); }
+
+function paintGrid(c, ox, oy, cell){
+  const W=MODEL.cols*cell, H=MODEL.rows*cell;
+  c.fillStyle="#000"; c.fillRect(ox,oy,W,H);
+  c.strokeStyle="rgba(255,214,10,.10)"; c.lineWidth=1; c.beginPath();
+  for(let gx=0;gx<=MODEL.cols;gx++){ c.moveTo(ox+gx*cell+.5,oy); c.lineTo(ox+gx*cell+.5,oy+H); }
+  for(let gy=0;gy<=MODEL.rows;gy++){ c.moveTo(ox,oy+gy*cell+.5); c.lineTo(ox+W,oy+gy*cell+.5); }
+  c.stroke();
+  if(!S.owner) return;
+  for(let y=0;y<MODEL.rows;y++) for(let x=0;x<MODEL.cols;x++){
+    const i=y*MODEL.cols+x;
+    if(S.owner[i]>=0){
+      c.fillStyle=colorOf(S.owner[i]);
+      c.globalAlpha = S.stress[i]>0 ? 0.55 : 1;          // stressed cells dim
+      c.fillRect(ox+x*cell+1,oy+y*cell+1,cell-1,cell-1);
+      c.globalAlpha=1;
+    } else if(S.gOwner[i]>=0){
+      c.fillStyle=colorOf(S.gOwner[i]);
+      c.globalAlpha=0.18;                                 // ghost tile
+      c.fillRect(ox+x*cell+1,oy+y*cell+1,cell-1,cell-1);
+      c.globalAlpha=1;
+    }
+  }
+}
+function draw(){ paintGrid(ctx,0,0,CELL); }
+
+/* ===================== placement phase ===================== */
+function allocGrids(){
+  const n=MODEL.cols*MODEL.rows;
+  S.owner=new Int16Array(n).fill(-1);
+  S.stress=new Int16Array(n).fill(0);
+  S.gOwner=new Int16Array(n).fill(-1);
+  S.gTtl=new Int16Array(n).fill(0);
+}
+function cellFromEvent(e){
+  const r=canvas.getBoundingClientRect();
+  const px=(e.clientX-r.left)/r.width*canvas.width;
+  const py=(e.clientY-r.top)/r.height*canvas.height;
+  return [Math.floor(px/CELL), Math.floor(py/CELL)];
+}
+canvas.addEventListener("click",e=>{
+  if(S.phase!=="place") return;
+  const [x,y]=cellFromEvent(e);
+  if(x<0||y<0||x>=MODEL.cols||y>=MODEL.rows) return;
+  const i=y*MODEL.cols+x;
+  if(S.owner[i]===0){ S.owner[i]=-1; S.placed--; }
+  else if(S.owner[i]<0 && S.placed<S.quota){ S.owner[i]=0; S.placed++; }
+  updatePlaceHint(); draw();
+});
+function updatePlaceHint(){
+  $("#hint").style.display = S.placed>0 ? "none":"flex";
+  $("#hint").textContent = `Placed ${S.placed} of ${S.quota} — click to place, click again to remove.`;
+  if(S.placed>0) $("#hint").style.display="none";
+  $("#startBtn").disabled = S.placed===0;
+}
+
+/* ===================== build participants & NPC seeding ===================== */
+function makeNPCs(count){
+  S.participants=[{name:"You",color:PLAYER_COLOR,isPlayer:true,metrics:{...S.metrics}}];
+  const names=["Aster","Borea","Caldera","Dunmar","Eposi","Fenwick","Gallow","Halcyon","Ivory"];
+  for(let k=0;k<count;k++){
+    S.participants.push({
+      name:names[k%names.length],
+      color:NPC_COLORS[k%NPC_COLORS.length],
+      isPlayer:false,
+      metrics:{
+        coh:rnd(),alt:rnd(),sto:rnd(),amb:rnd(),leg:rnd(),mal:rnd()
+      }
+    });
+  }
+}
+function rnd(){ return Math.floor(Math.random()*101); }
+
+function seedNPCs(){
+  for(let p=1;p<S.participants.length;p++){
+    let want=1+Math.floor(Math.random()*MODEL.npcQuotaMax), tries=0;
+    // cluster the NPC around a random anchor so societies start coherent
+    const ax=2+Math.floor(Math.random()*(MODEL.cols-4));
+    const ay=2+Math.floor(Math.random()*(MODEL.rows-4));
+    while(want>0 && tries<want*40){
+      tries++;
+      const x=clamp(Math.round(ax+gauss()*6),0,MODEL.cols-1);
+      const y=clamp(Math.round(ay+gauss()*5),0,MODEL.rows-1);
+      const i=y*MODEL.cols+x;
+      if(S.owner[i]<0){ S.owner[i]=p; want--; }
+    }
+  }
+}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function gauss(){ let u=0,v=0; while(!u)u=Math.random(); while(!v)v=Math.random();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+
+/* ===================== the engine ===================== */
+const NB=[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+
+function neighbourStats(owner,gOwner,x,y){
+  const nP=S.participants.length;
+  const living=new Float32Array(nP), ghost=new Float32Array(nP);
+  let livingTotal=0, ghostTotal=0;
+  for(const [dx,dy] of NB){
+    const nx=x+dx, ny=y+dy;
+    if(nx<0||ny<0||nx>=MODEL.cols||ny>=MODEL.rows) continue; // hard edge = dead
+    const j=ny*MODEL.cols+nx;
+    if(owner[j]>=0){ living[owner[j]]++; livingTotal++; }
+    else if(gOwner[j]>=0){ ghost[gOwner[j]]++; ghostTotal++; }
+  }
+  return {living,ghost,livingTotal,ghostTotal};
+}
+// weighted neighbour count from society q's point of view
+function effN(st,q){
+  const w=MODEL.npcWeight(S.participants[q].metrics.alt);
+  const sameL=st.living[q], otherL=st.livingTotal-sameL;
+  const sameG=st.ghost[q],  otherG=st.ghostTotal-sameG;
+  return sameL + otherL*w + MODEL.ghostBaseWeight*(sameG + otherG*w);
+}
+
+function step(){
+  const n=MODEL.cols*MODEL.rows;
+  const nOwner=new Int16Array(n).fill(-1);
+  const nStress=new Int16Array(n).fill(0);
+  const nG=new Int16Array(n).fill(-1);
+  const nGTtl=new Int16Array(n).fill(0);
+
+  // 1) survival + birth, reading only the old grid
+  for(let y=0;y<MODEL.rows;y++) for(let x=0;x<MODEL.cols;x++){
+    const i=y*MODEL.cols+x;
+    const st=neighbourStats(S.owner,S.gOwner,x,y);
+
+    if(S.owner[i]>=0){                                   // ---- a living cell
+      const p=S.owner[i], m=S.participants[p].metrics;
+      const [lo,hi]=MODEL.survWindow(m.coh);
+      const N=effN(st,p);
+      const violates = !(N>=lo && N<=hi);
+      if(violates){
+        const s=S.stress[i]+1;
+        if(s>=MODEL.stressLimit(m.sto)){
+          // dies — leave a ghost if Legacy allows
+          const gt=MODEL.ghostTurns(m.leg);
+          if(gt>0){ nG[i]=p; nGTtl[i]=gt; }
+        } else { nOwner[i]=p; nStress[i]=s; }            // survives, stressed
+      } else { nOwner[i]=p; nStress[i]=0; }              // survives, calm
+    } else {                                             // ---- an empty cell: birth?
+      let best=-1, bestSame=-1, bestN=-Infinity;
+      for(let q=0;q<S.participants.length;q++){
+        if(st.living[q]===0) continue;
+        const m=S.participants[q].metrics;
+        if(m.amb<=0) continue;
+        const N=effN(st,q);
+        const [,hi]=MODEL.survWindow(m.coh);
+        if(N>=MODEL.birthMin(m.amb) && N<=Math.max(hi,1)){
+          if(st.living[q]>bestSame || (st.living[q]===bestSame && N>bestN)){
+            best=q; bestSame=st.living[q]; bestN=N;
+          }
+        }
+      }
+      if(best>=0){ nOwner[i]=best; nStress[i]=0; }
+    }
+  }
+
+  // 2) carry over surviving ghosts (decremented), unless a birth claimed the tile
+  for(let i=0;i<n;i++){
+    if(S.gOwner[i]>=0 && nOwner[i]<0 && nG[i]<0){
+      const t=S.gTtl[i]-1;
+      if(t>0){ nG[i]=S.gOwner[i]; nGTtl[i]=t; }
+    }
+  }
+
+  // 3) conversion — reading the freshly computed living layer, applied together
+  const convTo=new Int16Array(n).fill(-1);
+  for(let y=0;y<MODEL.rows;y++) for(let x=0;x<MODEL.cols;x++){
+    const i=y*MODEL.cols+x;
+    if(nOwner[i]<0) continue;
+    const p=nOwner[i], chance=MODEL.convChance(S.participants[p].metrics.mal);
+    if(chance<=0) continue;
+    const st=neighbourStats(nOwner,nG,x,y);
+    let domQ=-1,domC=0;
+    for(let q=0;q<S.participants.length;q++){ if(q!==p && st.living[q]>domC){ domC=st.living[q]; domQ=q; } }
+    if(domQ>=0 && domC>st.living[p] && Math.random()<chance) convTo[i]=domQ;
+  }
+  for(let i=0;i<n;i++) if(convTo[i]>=0){ nOwner[i]=convTo[i]; nStress[i]=0; }
+
+  S.owner=nOwner; S.stress=nStress; S.gOwner=nG; S.gTtl=nGTtl;
+  S.turn++;
+}
+
+/* ===================== leaderboard & legend ===================== */
+function counts(){
+  const c=new Array(S.participants.length).fill(0);
+  for(let i=0;i<S.owner.length;i++) if(S.owner[i]>=0) c[S.owner[i]]++;
+  return c;
+}
+function renderLeaderboard(){
+  const c=counts();
+  const rows=S.participants.map((p,idx)=>({idx,p,n:c[idx]}))
+                           .sort((a,b)=>b.n-a.n);
+  $("#leaderboard").innerHTML=rows.map((r,rank)=>`
+    <div class="lb-row">
+      <span class="lb-rank">${rank+1}</span>
+      <span class="swatch" style="background:${r.p.color}"></span>
+      <span class="lb-name ${r.p.isPlayer?'you':''}">${r.p.name}</span>
+      <span class="lb-count">${r.n}</span>
+    </div>`).join("");
+}
+function renderSocieties(mode){
+  const labels={coh:"Coh",alt:"Alt",sto:"Sto",amb:"Amb",leg:"Leg",mal:"Mal"};
+  const c=counts();
+  let order=S.participants.map((p,idx)=>({p,idx,n:c[idx]}));
+  if(mode==='final') order.sort((a,b)=>b.n-a.n);
+  $("#legend").innerHTML=order.map((o,i)=>{
+    const p=o.p, arche=pickArchetype(p.metrics), trait=dominantTrait(p.metrics);
+    let badge='', status='';
+    if(mode==='final'){
+      badge=`<span class="rankbadge">${i+1}</span>`;
+      status = o.n===0 ? `<span class="statustag dead">Extinct</span>`
+             : i===0   ? `<span class="statustag win">Winner · ${o.n}</span>`
+                       : `<span class="statustag">${o.n} cells</span>`;
+    }
+    return `
+    <div class="leg-card${mode==='final'&&o.n===0?' is-dead':''}">
+      <div class="leg-head">
+        ${badge}
+        <span class="swatch" style="background:${p.color}"></span>
+        <span class="lb-name ${p.isPlayer?'you':''}">${p.name}</span>
+        ${status}
+      </div>
+      <div class="arche"><b>${arche.name}</b> — ${trait}</div>
+      <div class="leg-metrics">
+        ${Object.keys(labels).map(k=>`<span>${labels[k]} <b>${p.metrics[k]}</b></span>`).join("")}
+      </div>
+    </div>`;
+  }).join("");
+  const h=document.querySelector(".legend h2");
+  if(h) h.textContent = mode==='final' ? "Final standings — what each philosophy earned" : "Societies on the grid";
+}
+function renderLegend(){ renderSocieties('setup'); }
+
+/* ===================== transport / loop ===================== */
+function loop(ts){
+  if(S.phase!=="running"){ return; }
+  const interval = S.fast ? 1000/45 : 1000/S.fps;
+  if(ts-S.lastStep>=interval){
+    S.lastStep=ts;
+    if(S.turn>=S.turnMax){ endGame(); return; }
+    step();
+    $("#turnNow").textContent=S.turn;
+    renderLeaderboard(); draw();
+  }
+  S.raf=requestAnimationFrame(loop);
+}
+function play(){
+  if(S.phase!=="running"&&S.phase!=="paused") return;
+  S.phase="running"; $("#playBtn").innerHTML="&#10073;&#10073; Pause";
+  S.lastStep=0; S.raf=requestAnimationFrame(loop);
+}
+function pause(){ S.phase="paused"; $("#playBtn").innerHTML="&#9654; Play"; cancelAnimationFrame(S.raf); }
+$("#playBtn").addEventListener("click",()=>{ if(S.phase==="running") pause(); else play(); });
+$("#ffBtn").addEventListener("click",()=>{ S.fast=!S.fast; $("#ffBtn").style.color=S.fast?"var(--phosphor)":""; });
+
+/* ===================== phase transitions ===================== */
+$("#placeBtn").addEventListener("click",()=>{
+  S.phase="place"; S.placed=0;
+  allocGrids(); sizeCanvas();
+  $("#controlTitle").textContent="Place your cells";
+  document.querySelectorAll("#controlBody .metric input, #controlBody select, #controlBody input, #reroll")
+          .forEach(el=>el.disabled=true);
+  $("#placeBtn").style.display="none";
+  $("#startBtn").style.display="block";
+  updatePlaceHint();
+});
+
+$("#startBtn").addEventListener("click",()=>{
+  if(S.placed===0) return;
+  makeNPCs(clamp(+$("#npcCount").value||1,1,9));
+  seedNPCs();
+  S.turn=0; S.turnMax=+$("#turnLimit").value; $("#turnMax").textContent=S.turnMax; $("#turnNow").textContent=0;
+  S.phase="running";
+  $("#hint").style.display="none";
+  $("#startBtn").style.display="none";
+  $("#resetBtn").style.display="block";
+  $("#playBtn").disabled=false; $("#ffBtn").disabled=false; $("#snapBtn").disabled=false;
+  $("#controlTitle").textContent="Locked in";
+  renderLegend(); renderLeaderboard(); draw();
+  play();
+});
+
+function endGame(){
+  pause(); S.phase="ended";
+  $("#playBtn").disabled=true; $("#ffBtn").disabled=true;
+  $("#controlTitle").textContent="The simulation has ended";
+  const c=counts(); const mine=c[0];
+  const sorted=c.map((n,idx)=>({idx,n})).sort((a,b)=>b.n-a.n);
+  const myRank=sorted.findIndex(r=>r.idx===0)+1;
+  const cell=k=>`${k} cell${k===1?'':'s'}`;
+  let margin="";
+  if(mine>0){
+    if(myRank===1){ const second=sorted[1]?sorted[1].n:0; margin=` You led by ${cell(mine-second)}.`; }
+    else { margin=` ${cell(sorted[0].n-mine)} behind the leader.`; }
+  }
+  $("#hint").style.display="flex";
+  $("#hint").innerHTML = mine===0
+    ? "Your society did not survive its lifespan.<br>The standings below show which philosophies endured."
+    : `Your society ended ${myRank===1?'on top':'rank '+myRank} of ${S.participants.length}, with ${cell(mine)}.${margin}<br>The standings below show what each philosophy earned.`;
+  renderSocieties('final');
+}
+$("#resetBtn").addEventListener("click",()=>location.reload());
+
+/* ===================== shareable snapshot ===================== */
+// Discrete archetype (the "icon") from the player's most extreme dial.
+function pickArchetype(m){
+  const axes=[
+    {k:'coh',lo:'The Hermit',hi:'The Communard',glo:'dot',ghi:'cluster'},
+    {k:'alt',lo:'The Tribalist',hi:'The Universalist',glo:'wall',ghi:'rings'},
+    {k:'sto',lo:'The Live Wire',hi:'The Stoic',glo:'spark',ghi:'shield'},
+    {k:'amb',lo:'The Steward',hi:'The Empire-Builder',glo:'seed',ghi:'arrows'},
+    {k:'leg',lo:'The Ephemeral',hi:'The Ancestor',glo:'wisp',ghi:'pillar'},
+    {k:'mal',lo:'The Dogmatist',hi:'The Chameleon',glo:'lock',ghi:'morph'},
+  ];
+  let best=null,d=-1;
+  for(const a of axes){ const dist=Math.abs(m[a.k]-50); if(dist>d){d=dist;best=a;} }
+  if(d<12) return {name:'The Centrist',glyph:'balance'};
+  const high=m[best.k]>=50;
+  return {name: high?best.hi:best.lo, glyph: high?best.ghi:best.glo};
+}
+const ordinal=n=>{const s=['th','st','nd','rd'],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0]);};
+const cap1=s=>s.charAt(0).toUpperCase()+s.slice(1);
+
+const TRAIT_DEFS={
+  coh:[v=>`drawn to solitude (Cohesiveness ${v})`, v=>`bound to the crowd (Cohesiveness ${v})`],
+  alt:[v=>`walled off from outsiders (Altruism ${v})`, v=>`open to every comer (Altruism ${v})`],
+  sto:[v=>`quick to break under strain (Stoicism ${v})`, v=>`unshaken by hardship (Stoicism ${v})`],
+  amb:[v=>`content to simply endure (Ambition ${v})`, v=>`hungry to expand (Ambition ${v})`],
+  leg:[v=>`leaving no trace (Legacy ${v})`, v=>`casting a long shadow (Legacy ${v})`],
+  mal:[v=>`immovable in conviction (Malleability ${v})`, v=>`fluid in identity (Malleability ${v})`],
+};
+function dominantTrait(m){
+  const r=Object.keys(TRAIT_DEFS).map(k=>({k,d:Math.abs(m[k]-50)})).sort((a,b)=>b.d-a.d)[0];
+  return r.d<8 ? 'balanced on every axis' : TRAIT_DEFS[r.k][m[r.k]>=50?1:0](m[r.k]);
+}
+function describeTraits(m){
+  const ranked=Object.keys(TRAIT_DEFS).map(k=>({k,d:Math.abs(m[k]-50)})).sort((a,b)=>b.d-a.d);
+  const pick=ranked.slice(0,2).filter(r=>r.d>=8);
+  if(!pick.length) return 'Balanced on every axis — no single creed defined this life.';
+  return cap1(pick.map(r=>TRAIT_DEFS[r.k][m[r.k]>=50?1:0](m[r.k])).join(', and '))+'.';
+}
+function buildCaption(m){
+  const c=counts(), mine=c[0], total=S.participants.length;
+  const ranked=c.map((n,i)=>({i,n})).sort((a,b)=>b.n-a.n);
+  const rank=ranked.findIndex(r=>r.i===0)+1;
+  let outcome;
+  if(mine===0) outcome=`Extinct by turn ${S.turn} of ${S.turnMax}.`;
+  else if(rank===1) outcome=`Dominant after ${S.turn} turns — ${mine} living cells, 1st of ${total} societies.`;
+  else outcome=`Endured ${S.turn} turns — ${mine} living cells, ${ordinal(rank)} of ${total} societies.`;
+  return outcome+' '+describeTraits(m);
+}
+
+function drawGlyph(c,name,r,color){
+  c.save(); c.strokeStyle=color; c.fillStyle=color; c.lineWidth=Math.max(2,r*0.1); c.lineCap='round'; c.lineJoin='round';
+  const dot=(x,y,rad)=>{c.beginPath();c.arc(x,y,rad,0,7);c.fill();};
+  switch(name){
+    case 'dot': dot(0,0,r*0.34); break;
+    case 'cluster': dot(0,0,r*0.2); for(let k=0;k<6;k++){const a=k/6*6.283;dot(Math.cos(a)*r*0.58,Math.sin(a)*r*0.58,r*0.16);} break;
+    case 'rings': [0.9,0.6,0.3].forEach(f=>{c.beginPath();c.arc(0,0,r*f,0,7);c.stroke();}); break;
+    case 'wall': for(let i=-1;i<=1;i++){c.beginPath();c.moveTo(i*r*0.5,-r*0.72);c.lineTo(i*r*0.5,r*0.72);c.stroke();} break;
+    case 'shield': c.beginPath();c.moveTo(0,-r*0.82);c.lineTo(r*0.7,-r*0.42);c.lineTo(r*0.7,r*0.2);c.quadraticCurveTo(r*0.35,r*0.8,0,r*0.95);c.quadraticCurveTo(-r*0.35,r*0.8,-r*0.7,r*0.2);c.lineTo(-r*0.7,-r*0.42);c.closePath();c.stroke(); break;
+    case 'spark': for(let k=0;k<8;k++){const a=k/8*6.283;c.beginPath();c.moveTo(Math.cos(a)*r*0.32,Math.sin(a)*r*0.32);c.lineTo(Math.cos(a)*r*0.88,Math.sin(a)*r*0.88);c.stroke();} break;
+    case 'arrows': for(let k=0;k<4;k++){c.save();c.rotate(k/4*6.283);c.beginPath();c.moveTo(0,-r*0.18);c.lineTo(0,-r*0.88);c.moveTo(-r*0.2,-r*0.62);c.lineTo(0,-r*0.88);c.lineTo(r*0.2,-r*0.62);c.stroke();c.restore();} break;
+    case 'seed': dot(0,r*0.32,r*0.27); c.beginPath();c.moveTo(0,r*0.12);c.quadraticCurveTo(r*0.45,-r*0.32,0,-r*0.82);c.stroke(); break;
+    case 'pillar': c.lineWidth=r*0.18;c.beginPath();c.moveTo(0,-r*0.6);c.lineTo(0,r*0.6);c.stroke();c.lineWidth=Math.max(2,r*0.1);[-0.72,0.72].forEach(s=>{c.beginPath();c.moveTo(-r*0.5,s*r);c.lineTo(r*0.5,s*r);c.stroke();}); break;
+    case 'wisp': [0.85,0.55,0.28].forEach((f,i)=>{c.globalAlpha=1-i*0.28;c.beginPath();c.arc(0,0,r*f,0,7);c.stroke();});c.globalAlpha=1; break;
+    case 'morph': c.beginPath();c.arc(-r*0.18,0,r*0.5,0,7);c.stroke();c.strokeRect(-r*0.08,-r*0.5,r*0.62,r*0.95); break;
+    case 'lock': c.strokeRect(-r*0.45,-r*0.1,r*0.9,r*0.7);c.beginPath();c.arc(0,-r*0.1,r*0.3,Math.PI,0);c.stroke(); break;
+    default: c.beginPath();c.moveTo(0,-r*0.7);c.lineTo(0,r*0.5);c.moveTo(-r*0.62,-r*0.28);c.lineTo(r*0.62,-r*0.28);c.stroke();dot(-r*0.62,0,r*0.14);dot(r*0.62,0,r*0.14); break;
+  }
+  c.restore();
+}
+function wrapText(c,text,x,y,maxW,lh){
+  let line='',yy=y;
+  for(const w of text.split(' ')){
+    const t=line?line+' '+w:w;
+    if(c.measureText(t).width>maxW && line){ c.fillText(line,x,yy); line=w; yy+=lh; }
+    else line=t;
+  }
+  if(line) c.fillText(line,x,yy);
+  return yy;
+}
+
+function downloadSnapshot(){
+  if(!S.owner) return;
+  const m=S.metrics, arche=pickArchetype(m), caption=buildCaption(m);
+  const SCALE=2, EC=16, pad=48, headerH=92, footerH=212;
+  const gridW=MODEL.cols*EC, gridH=MODEL.rows*EC;
+  const W=gridW+pad*2, H=headerH+gridH+footerH;
+  const cv=document.createElement('canvas');
+  cv.width=W*SCALE; cv.height=H*SCALE;
+  const x=cv.getContext('2d'); x.scale(SCALE,SCALE);
+  x.textBaseline='alphabetic';
+
+  x.fillStyle="#080806"; x.fillRect(0,0,W,H);
+
+  // header
+  x.fillStyle="#ffd60a"; x.globalAlpha=.85;
+  x.font='800 13px "Helvetica Neue",Inter,system-ui,sans-serif';
+  try{ x.letterSpacing='3px'; }catch(e){}
+  x.fillText("GAME OF LIFE 2.0", pad, 46);
+  try{ x.letterSpacing='0px'; }catch(e){}
+  x.globalAlpha=1;
+  x.fillStyle="#8a8674"; x.font='12px ui-monospace,Menlo,monospace';
+  x.textAlign='right';
+  x.fillText(`turn ${S.turn} / ${S.turnMax}  ·  ${S.participants.length} societies`, W-pad, 46);
+  x.textAlign='left';
+  x.strokeStyle="#1d1c14"; x.beginPath(); x.moveTo(pad,headerH-22); x.lineTo(W-pad,headerH-22); x.stroke();
+
+  // grid
+  paintGrid(x, pad, headerH, EC);
+
+  // footer card
+  const fy=headerH+gridH+18, cardH=footerH-34;
+  x.fillStyle="#0f0f0c"; x.strokeStyle="rgba(255,214,10,.16)";
+  x.fillRect(pad,fy,gridW,cardH); x.strokeRect(pad+.5,fy+.5,gridW,cardH);
+
+  // glyph in a ring
+  const gx=pad+72, gy=fy+cardH/2-10, gr=46;
+  x.strokeStyle="rgba(255,214,10,.30)"; x.lineWidth=1.5;
+  x.beginPath(); x.arc(gx,gy,gr+14,0,7); x.stroke();
+  x.save(); x.translate(gx,gy); drawGlyph(x,arche.glyph,gr,"#ece7d3"); x.restore();
+
+  // identity text
+  const tx=pad+150, maxW=gridW-150-28;
+  x.fillStyle="#ffffff"; x.font='800 30px "Helvetica Neue",Inter,system-ui,sans-serif';
+  x.fillText(arche.name, tx, fy+50);
+  x.fillStyle="#8a8674"; x.font='15px ui-monospace,Menlo,monospace';
+  const endY=wrapText(x, caption, tx, fy+82, maxW, 23);
+
+  // dial fingerprint line
+  x.fillStyle="#ece7d3"; x.font='12px ui-monospace,Menlo,monospace';
+  const dials=`Coh ${m.coh} · Alt ${m.alt} · Sto ${m.sto} · Amb ${m.amb} · Leg ${m.leg} · Mal ${m.mal}`;
+  x.fillText(dials, tx, Math.min(endY+30, fy+cardH-16));
+
+  const safe=arche.name.replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase();
+  cv.toBlob(b=>{
+    const a=document.createElement('a');
+    a.download=`game-of-life-${safe}.png`;
+    a.href=URL.createObjectURL(b);
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  },'image/png');
+}
+$("#snapBtn").addEventListener("click",downloadSnapshot);
+
+/* ---- boot ---- */
+sizeCanvas();
+$("#turnMax").textContent=S.turnMax;
+</script>
+</body>
+</html>
